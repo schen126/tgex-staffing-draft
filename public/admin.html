@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - TGEX Staffing</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="admin-page">
+  <div class="app">
+    <header class="header">
+      <a href="/" class="back-link">← Back to Home</a>
+      <div class="time-display" id="currentTime"></div>
+    </header>
+
+    <main class="main-content">
+      <h1 class="page-title">Admin Dashboard</h1>
+
+      <div class="admin-tabs">
+        <button class="tab-btn active" data-tab="officers">Officers</button>
+        <button class="tab-btn" data-tab="stations">Stations</button>
+        <button class="tab-btn" data-tab="checkins">Check-Ins</button>
+        <button class="tab-btn" data-tab="nfc">NFC Setup</button>
+      </div>
+
+      <!-- Officers Tab -->
+      <section class="tab-content active" id="officers-tab">
+        <div class="section-header">
+          <h2>Registered Officers</h2>
+          <button class="btn btn-primary" id="addOfficerBtn">+ Add Officer</button>
+        </div>
+
+        <div class="add-form" id="addOfficerForm" style="display: none;">
+          <h3>Add New Officer</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name *</label>
+              <input type="text" id="officerName" class="form-input" placeholder="Officer name">
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" id="officerEmail" class="form-input" placeholder="email@example.com">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" id="saveOfficer">Save Officer</button>
+            <button class="btn btn-secondary" id="cancelOfficer">Cancel</button>
+          </div>
+        </div>
+
+        <div class="data-table" id="officersTable">
+          <div class="loading">Loading officers...</div>
+        </div>
+      </section>
+
+      <!-- Stations Tab -->
+      <section class="tab-content" id="stations-tab">
+        <div class="section-header">
+          <h2>Event Stations</h2>
+          <button class="btn btn-primary" id="addStationBtn">+ Add Station</button>
+        </div>
+
+        <div class="add-form" id="addStationForm" style="display: none;">
+          <h3>Add New Station</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Station Name *</label>
+              <input type="text" id="stationName" class="form-input" placeholder="e.g., Main Check-In Booth">
+            </div>
+            <div class="form-group">
+              <label>Location</label>
+              <input type="text" id="stationLocation" class="form-input" placeholder="e.g., West Ballroom">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" id="saveStation">Save Station</button>
+            <button class="btn btn-secondary" id="cancelStation">Cancel</button>
+          </div>
+        </div>
+
+        <div class="data-table" id="stationsTable">
+          <div class="loading">Loading stations...</div>
+        </div>
+      </section>
+
+      <!-- Check-Ins Tab -->
+      <section class="tab-content" id="checkins-tab">
+        <div class="section-header">
+          <h2>All Check-Ins</h2>
+          <div class="filter-row">
+            <input type="date" id="filterDate" class="form-input">
+            <select id="filterStation" class="form-input">
+              <option value="">All Stations</option>
+            </select>
+            <button class="btn btn-secondary" id="refreshCheckIns">Refresh</button>
+          </div>
+        </div>
+
+        <div class="data-table" id="checkInsTable">
+          <div class="loading">Loading check-ins...</div>
+        </div>
+      </section>
+
+      <!-- NFC Setup Tab -->
+      <section class="tab-content" id="nfc-tab">
+        <div class="section-header">
+          <h2>NFC Badge Setup</h2>
+        </div>
+
+        <div class="nfc-setup-info">
+          <div class="info-card">
+            <h3>📱 How NFC Check-In Works</h3>
+            <ol>
+              <li>Each officer gets an NFC badge/sticker with a unique ID</li>
+              <li>Each station has a device (phone/tablet) running the station check-in page</li>
+              <li>Officers tap their badge on the station device to check in</li>
+              <li>The system records the check-in and updates the Google Sheet</li>
+            </ol>
+          </div>
+
+          <div class="info-card">
+            <h3>🏷️ Link NFC Badge to Officer</h3>
+            <p>Use this to associate an NFC tag with an officer</p>
+            <div class="form-group">
+              <label>Select Officer</label>
+              <select id="nfcOfficerSelect" class="form-input">
+                <option value="">-- Select Officer --</option>
+              </select>
+            </div>
+            <div class="nfc-scan-area" id="nfcScanArea">
+              <div class="scan-icon">📡</div>
+              <p id="nfcScanStatus">Select an officer, then tap an NFC badge</p>
+            </div>
+            <div id="nfcLinkResult"></div>
+          </div>
+
+          <div class="info-card">
+            <h3>📍 Station QR Codes</h3>
+            <p>Generate QR codes for each station to quickly open the check-in page:</p>
+            <div id="stationQRList" class="qr-list">
+              <div class="loading">Loading stations...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>TGEX 2026 • Admin Dashboard</p>
+    </footer>
+  </div>
+
+  <script>
+    // Update time
+    function updateTime() {
+      const now = new Date();
+      document.getElementById('currentTime').textContent = 
+        now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    updateTime();
+    setInterval(updateTime, 1000);
+
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        
+        btn.classList.add('active');
+        document.getElementById(`${btn.dataset.tab}-tab`).classList.add('active');
+      });
+    });
+
+    // Load officers
+    async function loadOfficers() {
+      try {
+        const response = await fetch('/api/officers');
+        const officers = await response.json();
+
+        const table = document.getElementById('officersTable');
+        
+        if (officers.length === 0) {
+          table.innerHTML = '<p class="empty-state">No officers registered yet</p>';
+          return;
+        }
+
+        table.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>NFC Linked</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${officers.map(o => `
+                <tr>
+                  <td>${o.name}</td>
+                  <td>${o.email || '-'}</td>
+                  <td>${o.nfcTagId ? '✓' : '-'}</td>
+                  <td>${new Date(o.createdAt).toLocaleDateString()}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+
+        // Update NFC officer select
+        const select = document.getElementById('nfcOfficerSelect');
+        select.innerHTML = '<option value="">-- Select Officer --</option>' +
+          officers.map(o => `<option value="${o.id}">${o.name}${o.nfcTagId ? ' (linked)' : ''}</option>`).join('');
+      } catch (error) {
+        console.error('Error loading officers:', error);
+      }
+    }
+
+    // Load stations
+    async function loadStations() {
+      try {
+        const response = await fetch('/api/stations');
+        const stations = await response.json();
+
+        const table = document.getElementById('stationsTable');
+        
+        if (stations.length === 0) {
+          table.innerHTML = '<p class="empty-state">No stations registered yet</p>';
+          return;
+        }
+
+        table.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Location</th>
+                <th>Check-In Link</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stations.map(s => `
+                <tr>
+                  <td>${s.name}</td>
+                  <td>${s.location || '-'}</td>
+                  <td><a href="/station/${s.id}" target="_blank">Open</a></td>
+                  <td>${new Date(s.createdAt).toLocaleDateString()}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+
+        // Update filter select
+        const select = document.getElementById('filterStation');
+        select.innerHTML = '<option value="">All Stations</option>' +
+          stations.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+
+        // Update QR list
+        const qrList = document.getElementById('stationQRList');
+        qrList.innerHTML = stations.map(s => `
+          <div class="qr-item">
+            <span>${s.name}</span>
+            <code>${window.location.origin}/station/${s.id}</code>
+            <button class="btn btn-small" onclick="copyLink('/station/${s.id}')">Copy</button>
+          </div>
+        `).join('');
+      } catch (error) {
+        console.error('Error loading stations:', error);
+      }
+    }
+
+    // Load check-ins
+    async function loadCheckIns() {
+      try {
+        const date = document.getElementById('filterDate').value;
+        const stationId = document.getElementById('filterStation').value;
+        
+        let url = '/api/checkins?';
+        if (date) url += `date=${date}&`;
+        if (stationId) url += `stationId=${stationId}`;
+
+        const response = await fetch(url);
+        const checkIns = await response.json();
+
+        const table = document.getElementById('checkInsTable');
+        
+        if (checkIns.length === 0) {
+          table.innerHTML = '<p class="empty-state">No check-ins found</p>';
+          return;
+        }
+
+        table.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>Officer</th>
+                <th>Station</th>
+                <th>Time</th>
+                <th>Shift</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${checkIns.map(c => {
+                const time = new Date(c.timestamp).toLocaleString();
+                return `
+                  <tr>
+                    <td>${c.officerName}</td>
+                    <td>${c.stationName}</td>
+                    <td>${time}</td>
+                    <td>${c.shiftHour}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (error) {
+        console.error('Error loading check-ins:', error);
+      }
+    }
+
+    // Copy link helper
+    function copyLink(path) {
+      navigator.clipboard.writeText(window.location.origin + path);
+      alert('Link copied!');
+    }
+
+    // Add officer form
+    document.getElementById('addOfficerBtn').addEventListener('click', () => {
+      document.getElementById('addOfficerForm').style.display = 'block';
+    });
+
+    document.getElementById('cancelOfficer').addEventListener('click', () => {
+      document.getElementById('addOfficerForm').style.display = 'none';
+      document.getElementById('officerName').value = '';
+      document.getElementById('officerEmail').value = '';
+    });
+
+    document.getElementById('saveOfficer').addEventListener('click', async () => {
+      const name = document.getElementById('officerName').value.trim();
+      const email = document.getElementById('officerEmail').value.trim();
+
+      if (!name) {
+        alert('Please enter a name');
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/officers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email })
+        });
+
+        if (response.ok) {
+          document.getElementById('addOfficerForm').style.display = 'none';
+          document.getElementById('officerName').value = '';
+          document.getElementById('officerEmail').value = '';
+          loadOfficers();
+        } else {
+          alert('Failed to add officer');
+        }
+      } catch (error) {
+        console.error('Error adding officer:', error);
+        alert('Failed to add officer');
+      }
+    });
+
+    // Add station form
+    document.getElementById('addStationBtn').addEventListener('click', () => {
+      document.getElementById('addStationForm').style.display = 'block';
+    });
+
+    document.getElementById('cancelStation').addEventListener('click', () => {
+      document.getElementById('addStationForm').style.display = 'none';
+      document.getElementById('stationName').value = '';
+      document.getElementById('stationLocation').value = '';
+    });
+
+    document.getElementById('saveStation').addEventListener('click', async () => {
+      const name = document.getElementById('stationName').value.trim();
+      const location = document.getElementById('stationLocation').value.trim();
+
+      if (!name) {
+        alert('Please enter a station name');
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/stations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, location })
+        });
+
+        if (response.ok) {
+          document.getElementById('addStationForm').style.display = 'none';
+          document.getElementById('stationName').value = '';
+          document.getElementById('stationLocation').value = '';
+          loadStations();
+        } else {
+          alert('Failed to add station');
+        }
+      } catch (error) {
+        console.error('Error adding station:', error);
+        alert('Failed to add station');
+      }
+    });
+
+    // Refresh check-ins
+    document.getElementById('refreshCheckIns').addEventListener('click', loadCheckIns);
+    document.getElementById('filterDate').addEventListener('change', loadCheckIns);
+    document.getElementById('filterStation').addEventListener('change', loadCheckIns);
+
+    // NFC Setup
+    async function initNfcSetup() {
+      if ('NDEFReader' in window) {
+        try {
+          const ndef = new NDEFReader();
+          await ndef.scan();
+          
+          document.getElementById('nfcScanStatus').textContent = 'Select an officer, then tap an NFC badge';
+
+          ndef.addEventListener('reading', async ({ serialNumber }) => {
+            const officerId = document.getElementById('nfcOfficerSelect').value;
+            
+            if (!officerId) {
+              document.getElementById('nfcScanStatus').textContent = 
+                `Tag detected: ${serialNumber}. Select an officer to link.`;
+              return;
+            }
+
+            try {
+              const response = await fetch(`/api/officers/${officerId}/nfc`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nfcTagId: serialNumber })
+              });
+
+              if (response.ok) {
+                document.getElementById('nfcLinkResult').innerHTML = 
+                  `<div class="success-message">✓ NFC badge linked successfully!</div>`;
+                loadOfficers();
+              } else {
+                document.getElementById('nfcLinkResult').innerHTML = 
+                  `<div class="error-message">Failed to link NFC badge</div>`;
+              }
+            } catch (error) {
+              console.error('NFC link error:', error);
+            }
+          });
+        } catch (error) {
+          document.getElementById('nfcScanStatus').textContent = 
+            'NFC not available on this device';
+        }
+      } else {
+        document.getElementById('nfcScanStatus').textContent = 
+          'NFC not supported on this device';
+      }
+    }
+
+    // Set today's date as default
+    document.getElementById('filterDate').value = new Date().toISOString().split('T')[0];
+
+    // Initialize
+    loadOfficers();
+    loadStations();
+    loadCheckIns();
+    initNfcSetup();
+  </script>
+</body>
+</html>

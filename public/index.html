@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TGEX Staffing Check-In</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">🎮</span>
+        <h1>TGEX Staffing</h1>
+      </div>
+      <div class="time-display" id="currentTime"></div>
+    </header>
+
+    <main class="main-content">
+      <section class="hero">
+        <h2>Event Check-In System</h2>
+        <p>Select a station below or scan your NFC badge to check in</p>
+      </section>
+
+      <div class="action-cards">
+        <a href="/admin" class="action-card admin-card">
+          <div class="card-icon">⚙️</div>
+          <h3>Admin Dashboard</h3>
+          <p>Manage officers, stations, and view all check-ins</p>
+        </a>
+
+        <div class="action-card stations-card" id="stationsCard">
+          <div class="card-icon">📍</div>
+          <h3>Station Check-In</h3>
+          <p>Select a station to open its check-in page</p>
+        </div>
+      </div>
+
+      <section class="stations-section" id="stationsSection" style="display: none;">
+        <h3>Select Your Station</h3>
+        <div class="stations-grid" id="stationsGrid">
+          <div class="loading">Loading stations...</div>
+        </div>
+      </section>
+
+      <section class="quick-stats" id="quickStats">
+        <h3>Today's Activity</h3>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-number" id="totalCheckIns">-</div>
+            <div class="stat-label">Check-ins Today</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-number" id="activeStations">-</div>
+            <div class="stat-label">Active Stations</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-number" id="registeredOfficers">-</div>
+            <div class="stat-label">Registered Officers</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>TGEX 2026 • Triton Gaming Expo</p>
+    </footer>
+  </div>
+
+  <script>
+    // Update time display
+    function updateTime() {
+      const now = new Date();
+      document.getElementById('currentTime').textContent = 
+        now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    updateTime();
+    setInterval(updateTime, 1000);
+
+    // Toggle stations section
+    document.getElementById('stationsCard').addEventListener('click', () => {
+      const section = document.getElementById('stationsSection');
+      section.style.display = section.style.display === 'none' ? 'block' : 'none';
+    });
+
+    // Load stations
+    async function loadStations() {
+      try {
+        const response = await fetch('/api/stations');
+        const stations = await response.json();
+        
+        const grid = document.getElementById('stationsGrid');
+        
+        if (stations.length === 0) {
+          grid.innerHTML = '<p class="empty-state">No stations registered yet. <a href="/admin">Add stations in Admin</a></p>';
+          return;
+        }
+
+        grid.innerHTML = stations.map(station => `
+          <a href="/station/${station.id}" class="station-item">
+            <span class="station-name">${station.name}</span>
+            <span class="station-location">${station.location || 'No location set'}</span>
+          </a>
+        `).join('');
+
+        document.getElementById('activeStations').textContent = stations.length;
+      } catch (error) {
+        console.error('Error loading stations:', error);
+      }
+    }
+
+    // Load stats
+    async function loadStats() {
+      try {
+        const [officers, checkIns] = await Promise.all([
+          fetch('/api/officers').then(r => r.json()),
+          fetch('/api/checkins').then(r => r.json())
+        ]);
+
+        document.getElementById('registeredOfficers').textContent = officers.length;
+        
+        const today = new Date().toISOString().split('T')[0];
+        const todayCheckIns = checkIns.filter(c => c.timestamp.startsWith(today));
+        document.getElementById('totalCheckIns').textContent = todayCheckIns.length;
+      } catch (error) {
+        console.error('Error loading stats:', error);
+      }
+    }
+
+    loadStations();
+    loadStats();
+  </script>
+</body>
+</html>

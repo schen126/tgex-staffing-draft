@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Station Check-In - TGEX</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="station-page">
+  <div class="app">
+    <header class="header">
+      <a href="/" class="back-link">← Back</a>
+      <div class="time-display" id="currentTime"></div>
+    </header>
+
+    <main class="main-content">
+      <div class="station-info" id="stationInfo">
+        <div class="loading">Loading station...</div>
+      </div>
+
+      <div class="checkin-container" id="checkinContainer" style="display: none;">
+        <!-- NFC Scan Mode -->
+        <div class="nfc-section" id="nfcSection">
+          <div class="nfc-icon" id="nfcIcon">📱</div>
+          <h2>Tap Your NFC Badge</h2>
+          <p id="nfcStatus">Waiting for NFC scan...</p>
+          <button class="btn btn-secondary" id="manualCheckInBtn">Or Check In Manually</button>
+        </div>
+
+        <!-- Manual Check-in Mode -->
+        <div class="manual-section" id="manualSection" style="display: none;">
+          <h2>Manual Check-In</h2>
+          <div class="form-group">
+            <label for="officerSelect">Select Your Name</label>
+            <select id="officerSelect" class="form-input">
+              <option value="">-- Select Officer --</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" id="submitCheckIn">Check In</button>
+          <button class="btn btn-secondary" id="backToNfc">Back to NFC Scan</button>
+        </div>
+
+        <!-- Success State -->
+        <div class="success-section" id="successSection" style="display: none;">
+          <div class="success-icon">✓</div>
+          <h2>Checked In!</h2>
+          <p id="successMessage"></p>
+          <button class="btn btn-primary" id="newCheckIn">New Check-In</button>
+        </div>
+      </div>
+
+      <section class="recent-checkins">
+        <h3>Recent Check-Ins at This Station</h3>
+        <div class="checkins-list" id="recentCheckIns">
+          <div class="loading">Loading...</div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>TGEX 2026 • Station Check-In</p>
+    </footer>
+  </div>
+
+  <script>
+    const stationId = window.location.pathname.split('/station/')[1];
+    let currentStation = null;
+    let officers = [];
+
+    // Update time
+    function updateTime() {
+      const now = new Date();
+      document.getElementById('currentTime').textContent = 
+        now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    updateTime();
+    setInterval(updateTime, 1000);
+
+    // Load station info
+    async function loadStation() {
+      try {
+        const response = await fetch('/api/stations');
+        const stations = await response.json();
+        currentStation = stations.find(s => s.id === stationId);
+
+        if (!currentStation) {
+          document.getElementById('stationInfo').innerHTML = `
+            <div class="error-state">
+              <h2>Station Not Found</h2>
+              <p>This station ID is not registered.</p>
+              <a href="/" class="btn btn-primary">Go Home</a>
+            </div>
+          `;
+          return;
+        }
+
+        document.getElementById('stationInfo').innerHTML = `
+          <div class="station-header">
+            <h1>${currentStation.name}</h1>
+            <p class="station-location">${currentStation.location || ''}</p>
+          </div>
+        `;
+
+        document.getElementById('checkinContainer').style.display = 'block';
+        initNFC();
+        loadOfficers();
+        loadRecentCheckIns();
+      } catch (error) {
+        console.error('Error loading station:', error);
+      }
+    }
+
+    // Load officers for manual selection
+    async function loadOfficers() {
+      try {
+        const response = await fetch('/api/officers');
+        officers = await response.json();
+        
+        const select = document.getElementById('officerSelect');
+        select.innerHTML = '<option value="">-- Select Officer --</option>' +
+          officers.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+      } catch (error) {
+        console.error('Error loading officers:', error);
+      }
+    }
+
+    // Load recent check-ins
+    async function loadRecentCheckIns() {
+      try {
+        const response = await fetch(`/api/checkins?stationId=${stationId}`);
+        const checkIns = await response.json();
+
+        const list = document.getElementById('recentCheckIns');
+        
+        if (checkIns.length === 0) {
+          list.innerHTML = '<p class="empty-state">No check-ins yet today</p>';
+          return;
+        }
+
+        list.innerHTML = checkIns.slice(0, 10).map(c => {
+          const time = new Date(c.timestamp).toLocaleTimeString('en-US', {
+            hour: '2-digit', minute: '2-digit'
+          });
+          return `
+            <div class="checkin-item">
+              <span class="checkin-name">${c.officerName}</span>
+              <span class="checkin-time">${time}</span>
+            </div>
+          `;
+        }).join('');
+      } catch (error) {
+        console.error('Error loading check-ins:', error);
+      }
+    }
+
+    // Initialize NFC
+    async function initNFC() {
+      if ('NDEFReader' in window) {
+        try {
+          const ndef = new NDEFReader();
+          await ndef.scan();
+          
+          document.getElementById('nfcStatus').textContent = 'Ready to scan NFC badge';
+          document.getElementById('nfcIcon').textContent = '📡';
+
+          ndef.addEventListener('reading', async ({ serialNumber }) => {
+            document.getElementById('nfcStatus').textContent = 'Processing...';
+            
+            try {
+              // Look up officer by NFC tag
+              const response = await fetch(`/api/nfc/${serialNumber}`);
+              
+              if (response.ok) {
+                const officer = await response.json();
+                await performCheckIn(officer.id, serialNumber);
+              } else {
+                document.getElementById('nfcStatus').textContent = 
+                  'Badge not recognized. Please check in manually.';
+                setTimeout(() => {
+                  document.getElementById('nfcStatus').textContent = 'Ready to scan NFC badge';
+                }, 3000);
+              }
+            } catch (error) {
+              console.error('NFC processing error:', error);
+              document.getElementById('nfcStatus').textContent = 'Error processing badge';
+            }
+          });
+        } catch (error) {
+          console.error('NFC Error:', error);
+          document.getElementById('nfcStatus').textContent = 
+            'NFC not available. Please check in manually.';
+        }
+      } else {
+        document.getElementById('nfcStatus').textContent = 
+          'NFC not supported on this device. Please check in manually.';
+      }
+    }
+
+    // Perform check-in
+    async function performCheckIn(officerId, nfcTagId = null) {
+      try {
+        const response = await fetch('/api/checkin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            officerId,
+            stationId,
+            nfcTagId,
+            timestamp: new Date().toISOString()
+          })
+        });
+
+        const result = await response.json();
+
+        if (response.ok) {
+          showSuccess(result);
+        } else {
+          alert('Check-in failed: ' + result.error);
+        }
+      } catch (error) {
+        console.error('Check-in error:', error);
+        alert('Check-in failed. Please try again.');
+      }
+    }
+
+    // Show success state
+    function showSuccess(result) {
+      document.getElementById('nfcSection').style.display = 'none';
+      document.getElementById('manualSection').style.display = 'none';
+      document.getElementById('successSection').style.display = 'block';
+      
+      const time = new Date(result.timestamp).toLocaleTimeString('en-US', {
+        hour: '2-digit', minute: '2-digit'
+      });
+      
+      document.getElementById('successMessage').textContent = 
+        `${result.officerName} checked in at ${time}`;
+
+      loadRecentCheckIns();
+
+      // Auto-reset after 5 seconds
+      setTimeout(resetCheckIn, 5000);
+    }
+
+    // Reset to scan mode
+    function resetCheckIn() {
+      document.getElementById('nfcSection').style.display = 'block';
+      document.getElementById('manualSection').style.display = 'none';
+      document.getElementById('successSection').style.display = 'none';
+      document.getElementById('officerSelect').value = '';
+    }
+
+    // Event listeners
+    document.getElementById('manualCheckInBtn').addEventListener('click', () => {
+      document.getElementById('nfcSection').style.display = 'none';
+      document.getElementById('manualSection').style.display = 'block';
+    });
+
+    document.getElementById('backToNfc').addEventListener('click', () => {
+      document.getElementById('nfcSection').style.display = 'block';
+      document.getElementById('manualSection').style.display = 'none';
+    });
+
+    document.getElementById('submitCheckIn').addEventListener('click', () => {
+      const officerId = document.getElementById('officerSelect').value;
+      if (!officerId) {
+        alert('Please select your name');
+        return;
+      }
+      performCheckIn(officerId);
+    });
+
+    document.getElementById('newCheckIn').addEventListener('click', resetCheckIn);
+
+    // Initialize
+    loadStation();
+  </script>
+</body>
+</html>
